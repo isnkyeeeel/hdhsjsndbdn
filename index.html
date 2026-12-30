@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ты чудо</title>
+<script src="https://telegram.org/js/telegram-web-app.js" async onload="Telegram.WebApp.ready();Telegram.WebApp.expand()"></script>
+<style>
+:root{--bg:#000;--text:#ffd6e2;color-scheme:dark}
+html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:manipulation}
+p{position:fixed;left:16px;right:16px;bottom:8%;margin:0;text-align:center;color:var(--text);font:italic 38px/1.3 Georgia,serif;pointer-events:none;transition:opacity 1s}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Букет лилий из букв. Нажмите, чтобы повторить"></canvas>
+<p id="m"></p>
+<script>
+// Поменяй на свои слова
+const WORDS = "ТЫЧУДО";
+const MESSAGE = "Ты чудо";
+
+const c = document.getElementById("c"), x = c.getContext("2d"), m = document.getElementById("m");
+m.textContent = MESSAGE;
+let W, H;
+function resize(){
+  const d = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  c.width = W * d; c.height = H * d;
+  x.setTransform(d,0,0,d,0,0);
+}
+addEventListener("resize", resize); resize();
+
+const pts = [], rnd = (a,b) => a + Math.random()*(b-a);
+const mix = (a,b,t) => a + (b-a)*t;
+const smooth = (a,b,t) => { t = Math.max(0,Math.min(1,(t-a)/(b-a))); return t*t*(3-2*t); };
+function add(p, color, anchor, start){
+  pts.push({p, color, anchor, start, seed:Math.random(),
+    v:[rnd(-4,4), rnd(-3,4), rnd(-4,4)]});
+}
+
+const add3=(a,b,k=1)=>a.map((v,i)=>v+b[i]*k);
+const norm=a=>{const l=Math.hypot(...a)||1;return a.map(q=>q/l)};
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+function point(p,rgb,anchor,start,n){add(p,rgb,anchor,start);pts[pts.length-1].n=n}
+const base=[0,-5.6,0];
+// Цветы: позиция, направление, цвет, размер
+const flowers=[
+ [[0,4.9,0],[0,.65,.76],[255,120,170],1.05],
+ [[-3,2.6,.6],[-.65,.35,.67],[255,240,246],.95],
+ [[3,2.8,.4],[.65,.4,.65],[255,160,80],.95],
+ [[-2.2,5,-1.8],[-.6,.6,-.53],[255,160,80],.8],
+ [[2.3,5.1,-1.7],[.6,.6,-.53],[255,240,246],.8],
+ [[.2,.8,1.8],[.05,.3,.95],[255,215,230],.85]];
+flowers.forEach(([h,dir,col,size],n)=>{
+  const ax=norm(dir), u=norm(cross(ax,[.13,1,.07])), w=cross(ax,u);
+  const neck=add3(h,ax,-.7);
+  for(let i=0;i<300;i++){
+    const t=i/300, a=rnd(0,6.28), r=.09;
+    const nn=[Math.cos(a),0,Math.sin(a)];
+    point([neck[0]*t*t+nn[0]*r, mix(base[1],neck[1],t), neck[2]*t*t+nn[2]*r],[85,175,100],base,t,nn);
+  }
+  for(let k=0;k<6;k++){
+    const inner=k%2, a=k*Math.PI/3+n*.7;
+    const radial=add3(u.map(v=>v*Math.cos(a)),w,Math.sin(a));
+    const side=cross(ax,radial), len=1.75*size*(inner?.9:1), wid=(inner?.5:.36)*size;
+    const at=(s,q)=>{
+      const out=len*(.12*s+.88*Math.pow(s,1.25));
+      const up=len*(.85*s-.62*s*s*s)+inner*.12;
+      const half=wid*Math.pow(Math.sin(Math.PI*Math.min(.97,s*.9+.05)),.8);
+      return add3(add3(add3(neck,radial,out),ax,up+q*q*half*.45),side,q*half);
+    };
+    for(let i=0;i<750;i++){
+      const s=Math.random(), q=rnd(-1,1);
+      const p=at(s,q);
+      let nn=norm(cross(add3(at(s+.02,q),p,-1),add3(at(s,q+.03),p,-1)));
+      let c=col.slice();
+      const throat=1-smooth(.08,.45,s), rib=Math.abs(q)<.12&&s<.8;
+      c=c.map((v,j)=>mix(v,[215,225,110][j],throat));
+      if(rib) c=c.map((v,j)=>mix(v,[255,215,120][j],.7));
+      else if(Math.abs(q)>.78) c=c.map(v=>mix(v,255,.6));
+      else if(s>.2&&s<.58&&Math.random()<.09) c=[165,30,80];
+      if(!rib && Math.abs(q)<=.78) c=c.map(v=>v*(.6+.45*s));
+      point(p,c,neck,1.3+s*1.6+n*.14,nn);
+    }
+  }
+  for(let k=0;k<6;k++){
+    const a=k*1.05+.4, radial=add3(u.map(v=>v*Math.cos(a)),w,Math.sin(a));
+    for(let i=0;i<=26;i++){
+      const t=i/26, p=add3(add3(neck,ax,t*2.15*size),radial,t*t*.75*size);
+      point(p,[220,230,160],neck,2.6+t*.5,ax);
+      if(i===26) for(let j=0;j<10;j++)
+        point([p[0]+rnd(-.12,.12),p[1]+rnd(-.08,.08),p[2]+rnd(-.12,.12)],[255,120,35],neck,3.2,ax);
+    }
+  }
+});
+// листья
+for(let k=0;k<7;k++){
+  const a=k*2.4, len=rnd(2.6,3.8), y=rnd(-3.8,-1);
+  const d=[Math.cos(a),0,Math.sin(a)], sd=[-d[2],0,d[0]];
+  for(let i=0;i<300;i++){
+    const s=Math.random(), q=rnd(-1,1), half=Math.sin(Math.PI*s)*.36;
+    const p=add3(add3([0,y+s*2.4-s*s*1.1,0],d,s*len),sd,q*half);
+    point(p,Math.abs(q)<.1?[165,215,130]:[55,145,85],[0,y,0],.6+s,norm([-d[0]*.4,1,-d[2]*.4]));
+  }
+}
+// лента
+for(let i=0;i<500;i++){
+  const a=rnd(0,6.28), nn=[Math.cos(a),0,Math.sin(a)];
+  point([nn[0]*.34,-3.7+rnd(-.22,.22),nn[2]*.34],[240,200,120],base,1,nn);
+}
+for(const side of [-1,1]) for(let i=0;i<120;i++){
+  const t=Math.random();
+  point([side*(.25+t*.8)+rnd(-.08,.08),-3.7-t*1.3,.4],[240,200,120],[0,-3.7,0],1.2,[0,0,1]);
+}
+
+let t0 = performance.now();
+c.onclick = () => t0 = performance.now();
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function frame(now){
+  let t = still ? 6 : (now - t0)/1000;
+  if(t > 16){ t0 = now; t = 0; }
+  const ang = still ? .25 : Math.sin(t*.45)*.7, ca = Math.cos(ang), sa = Math.sin(ang);
+  const scale = Math.min(W/10, H/15.5);
+  x.fillStyle = "#000"; x.fillRect(0,0,W,H);
+  const cw = Math.max(3, W/135), ch = cw*1.22;
+  const cells = new Map(), L = norm([-.4,.7,.6]);
+  for(const q of pts){
+    const g = smooth(q.start, q.start+1.2, t);
+    const f = smooth(12.5 + q.seed*1.6, 14.5 + q.seed*1.4, t);
+    const a = smooth(q.start, q.start+.3, t)*(1-f);
+    if(a <= .02) continue;
+    const P = q.p.map((v,j) => mix(q.anchor[j], v, g) + q.v[j]*f);
+    const X = P[0]*ca - P[2]*sa, Z = P[0]*sa + P[2]*ca, k = 22/(22-Z);
+    const col = Math.round((W/2 + X*scale*k)/cw), row = Math.round((H*.45 - P[1]*scale*k)/ch);
+    const key = row*10000+col, old = cells.get(key);
+    if(!old || Z > old.Z) cells.set(key, {q,Z,a,col,row});
+  }
+  x.font = `bold ${cw*1.55}px monospace`;
+  x.textAlign = "center"; x.textBaseline = "middle";
+  for(const {q,Z,a,col,row} of cells.values()){
+    const n = q.n;
+    const lit = Math.abs((n[0]*ca-n[2]*sa)*L[0] + n[1]*L[1] + (n[0]*sa+n[2]*ca)*L[2]);
+    const shade = (.72 + .5*lit) * Math.max(.68, Math.min(1.18, .96+Z*.09));
+    const rgb = q.color.map(v => Math.min(255, v*shade)|0);
+    x.globalAlpha = a; x.fillStyle = `rgb(${rgb})`;
+    x.fillText(WORDS[((col+3*row)%WORDS.length+WORDS.length)%WORDS.length], col*cw, row*ch);
+  }
+  // мягкое свечение
+  x.save(); x.setTransform(1,0,0,1,0,0); x.globalCompositeOperation="lighter";
+  x.globalAlpha=.5; x.filter="blur(10px)"; x.drawImage(c,0,0); x.restore();
+  // мерцающие искры
+  x.fillStyle = "#ffe9c4";
+  for(let i=0;i<60;i++){
+    x.globalAlpha = .15+.5*Math.max(0,Math.sin(t*2+i*7));
+    x.fillText(WORDS[i%WORDS.length], (i*137.5)%W, (i*89.7+H-t*8)%(H*.82));
+  }
+  x.globalAlpha = 1;
+  m.style.opacity = t > 3.2 && t < 13 ? 1 : 0;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
